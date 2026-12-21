@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="assets/ui/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LEO">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>LEO</title>
+<meta name="claude:search" content="LEO es un juego de carreras en 3D estilo corredor sin fin: un niño pequeño corre por el pasillo de su casa esquivando juguetes, cestos y maletas para llegar con su mamá mientras papá lo persigue. Se desliza a los lados para cambiar de carril, hacia arriba para saltar y hacia abajo para agacharse; junta plátanos y poderes como la ardilla imán y los tenis de súper salto. Colores claros, pasillo con piso de madera, puertas blancas y cuadros.">
+<meta name="theme-color" content="#f6f1ea">
+<style>
+@font-face{font-family:Baloo;src:url(assets/fonts/baloo-2-latin-800-normal.woff2) format("woff2");font-weight:800}
+@font-face{font-family:Baloo;src:url(assets/fonts/baloo-2-latin-700-normal.woff2) format("woff2");font-weight:700}
+@font-face{font-family:Nunito;src:url(assets/fonts/nunito-latin-600-normal.woff2) format("woff2");font-weight:600}
+@font-face{font-family:Nunito;src:url(assets/fonts/nunito-latin-700-normal.woff2) format("woff2");font-weight:700}
+@font-face{font-family:Nunito;src:url(assets/fonts/nunito-latin-800-normal.woff2) format("woff2");font-weight:800}
+:root{--ink:#2e2a44;--ink2:#6d6788;--cream:#fffaf3;--line:rgba(46,42,68,.08);--mint:#7ed9c1;--mint2:#3fb596;--peach:#ffb48f;--sky:#8ccbff;--sky2:#4ea6ec;--sun:#ffd35a;--rose:#ff7e9d;--glass:rgba(255,251,246,.82);--sh:0 1px 0 rgba(255,255,255,.9) inset,0 8px 24px rgba(46,42,68,.12),0 2px 6px rgba(46,42,68,.08)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#f6f1ea;color:var(--ink);font:700 16px/1.35 Nunito,system-ui,sans-serif;touch-action:none;overscroll-behavior:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+button{font:800 18px Nunito,system-ui,sans-serif;color:var(--ink);border:0;cursor:pointer;background:none;padding:0}
+.hide{display:none!important}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(14px) saturate(1.4);backdrop-filter:blur(14px) saturate(1.4);box-shadow:var(--sh);border:1px solid rgba(255,255,255,.7)}
+.disp{font-family:Baloo,Nunito,sans-serif;font-weight:800}
+.av{border-radius:50%;background:linear-gradient(160deg,#fff,#ffeedd);box-shadow:0 0 0 3px #fff,0 4px 10px rgba(46,42,68,.18);object-fit:cover;flex:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- ============ HUD ============ -->
+<style>
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 10px 0;pointer-events:none}
+#bar{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:center;border-radius:22px;padding:6px 6px 6px 8px}
+.pill{display:flex;align-items:center;gap:5px;font:800 22px/1 Baloo;padding:4px 10px 2px 6px;border-radius:14px;background:#fff7dc;color:#8a6410;transition:transform .15s}
+.pill svg{width:24px;height:24px}
+.pill.bump{transform:scale(1.18)}
+#track{position:relative;height:34px;margin:0 6px 0 4px}
+#trackBg{position:absolute;left:12px;right:14px;top:13px;height:8px;border-radius:4px;background:rgba(46,42,68,.1);overflow:hidden}
+#progFill{height:100%;width:0;background:linear-gradient(90deg,var(--mint),var(--mint2));border-radius:4px}
+#progLeo{position:absolute;top:2px;left:0;width:30px;height:30px;margin-left:-3px;transition:left .2s linear}
+#progMama{position:absolute;top:0;right:-4px;width:34px;height:34px}
+#right{display:flex;gap:6px;align-items:center;pointer-events:auto}
+#hearts{display:flex;gap:1px}
+#hearts svg{width:22px;height:22px;transition:transform .2s}
+#hearts svg.ex{width:20px;height:20px;margin-left:1px}#hearts svg.ex.off{opacity:.7;transform:scale(.85)}
+#bar.inf #track{visibility:hidden}#bar.inf~#bigPts{display:block}
+#bigPts{display:none;position:absolute;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);font:800 30px/1 Baloo;color:#fff;-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;letter-spacing:.5px}
+#bigPts::after{content:' pts';font-size:16px;-webkit-text-stroke:4px var(--ink)}
+#x2tag{display:inline-block;padding:1px 6px;border-radius:8px;background:#ffc93d;color:#5a3a00;font:800 13px Baloo}
+#x2tag.hide{display:none}
+#pwGlow{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .35s;box-shadow:inset 0 0 70px 6px var(--c,#ffc24a)}
+#pwGlow.on{opacity:.55;animation:pwg 1.1s ease-in-out infinite}
+@keyframes pwg{50%{opacity:.3}}
+#pwFlash{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 62%,transparent 20%,var(--c,#fff) 120%)}
+#pwFlash.go{animation:pwf .6s ease-out}
+@keyframes pwf{0%{opacity:.9}100%{opacity:0}}
+#hearts svg.off{transform:scale(.8);opacity:.5}
+.ib{width:40px;height:40px;border-radius:13px;background:#fff;box-shadow:0 2px 0 rgba(46,42,68,.08);display:grid;place-items:center}
+.ib svg{width:20px;height:20px}
+#sub{display:flex;justify-content:space-between;align-items:center;margin:8px 4px 0;font:800 15px Nunito;color:var(--ink2);text-shadow:0 1px 0 rgba(255,255,255,.8)}
+#sub b{color:var(--ink);font:800 18px Baloo}
+#lvl{background:var(--ink);color:#fff;border-radius:10px;padding:2px 9px 1px;font:800 13px Nunito}
+#power{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 92px);display:grid;gap:6px;pointer-events:none}
+.pw{display:flex;align-items:center;gap:8px;border-radius:16px;padding:5px 10px 5px 5px;font:800 13px Nunito}
+.pw img,.pw .ic{width:30px;height:30px;border-radius:10px;background:#fff;object-fit:cover}
+.pw .ic{display:grid;place-items:center}
+.pw .ic svg{width:22px;height:22px}
+.pw i{display:block;height:5px;border-radius:3px;margin-top:3px;width:84px;background:rgba(46,42,68,.1);overflow:hidden}
+.pw i u{display:block;height:100%;border-radius:3px}
+.bub{position:fixed;left:0;top:0;z-index:6;padding:10px 16px 12px;background:#fff;border:3px solid var(--ink);border-radius:22px;font:800 clamp(20px,6vw,30px)/1 Baloo;color:var(--ink);white-space:nowrap;pointer-events:none;opacity:0;transform:translate(-50%,-100%) scale(.6);transition:opacity .18s,transform .3s cubic-bezier(.3,1.7,.6,1);box-shadow:0 6px 0 rgba(46,42,68,.18)}
+.bub::after{content:"";position:absolute;left:50%;bottom:-13px;width:20px;height:20px;background:#fff;border:3px solid var(--ink);border-top:0;border-left:0;transform:translateX(-50%) rotate(45deg);border-radius:0 0 6px 0}
+.bub.on{opacity:1;transform:translate(-50%,-100%) scale(1)}
+.bub.leo{background:#fff4d6;font-size:clamp(26px,8vw,40px)}.bub.leo::after{background:#fff4d6}
+#skip{position:fixed;right:14px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:6;padding:8px 14px;border-radius:99px;background:rgba(46,42,68,.55);color:#fff;font:700 14px Nunito;pointer-events:none}
+#tut{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 70px);display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:none;z-index:5}
+#tut .tz{position:relative;width:150px;height:150px;border-radius:50%;background:rgba(46,42,68,.28);border:3px solid rgba(255,255,255,.75)}
+#tut .arr{position:absolute;left:50%;top:50%;width:64px;height:64px;transform:translate(-50%,-50%);filter:drop-shadow(0 3px 0 rgba(46,42,68,.35))}
+#tut .dot{position:absolute;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#fff;box-shadow:0 0 0 8px rgba(255,255,255,.35),0 4px 10px rgba(0,0,0,.25)}
+.tut-U .dot{animation:tu 1s ease-in-out infinite}.tut-D .dot{animation:td 1s ease-in-out infinite}.tut-S .dot{animation:ts 1.3s ease-in-out infinite}
+#tut.tut-D .arr{transform:translate(-50%,-50%) rotate(180deg)}#tut.tut-S .arr{transform:translate(-50%,-50%) rotate(90deg)}
+@keyframes tu{0%{transform:translateY(42px);opacity:0}20%{opacity:1}80%{opacity:1}100%{transform:translateY(-46px);opacity:0}}
+@keyframes td{0%{transform:translateY(-42px);opacity:0}20%{opacity:1}80%{opacity:1}100%{transform:translateY(46px);opacity:0}}
+@keyframes ts{0%{transform:translateX(-48px);opacity:0}15%{opacity:1}45%{transform:translateX(48px);opacity:1}55%{transform:translateX(48px);opacity:0}56%{transform:translateX(48px);opacity:0}65%{opacity:1}100%{transform:translateX(-48px);opacity:0}}
+#tutTx{max-width:88vw;padding:10px 18px;border-radius:20px;background:#fff;border:3px solid var(--ink);font:800 clamp(18px,5.4vw,24px)/1.1 Baloo;color:var(--ink);text-align:center;box-shadow:0 5px 0 rgba(46,42,68,.2)}
+.top{display:grid;gap:6px;margin:10px 0 2px;text-align:left}
+.top div{display:flex;align-items:center;gap:10px;background:#fff;border-radius:14px;padding:6px 12px 6px 6px;box-shadow:0 2px 0 var(--line);font:700 13px Nunito;color:var(--ink2)}
+.top div.me{outline:3px solid #ffc93d}
+.top i{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font:800 15px Baloo;color:var(--ink);font-style:normal;flex:none}
+.top b{font:800 18px Baloo;color:var(--ink);flex:1}
+#toast{position:fixed;left:50%;top:30%;width:min(92vw,560px);transform:translate(-50%,-50%) scale(.8);font:800 clamp(24px,7.4vw,38px)/1.08 Baloo;color:#fff;-webkit-text-stroke:6px var(--ink);paint-order:stroke fill;pointer-events:none;opacity:0;transition:opacity .2s,transform .25s cubic-bezier(.3,1.6,.6,1);text-align:center;text-wrap:balance}
+#toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#count{position:fixed;left:50%;top:38%;transform:translate(-50%,-50%);font:800 120px/1 Baloo;color:#fff;-webkit-text-stroke:8px var(--ink);paint-order:stroke fill;pointer-events:none}
+#count.pop{animation:pop .6s ease-out}
+@keyframes pop{0%{transform:translate(-50%,-50%) scale(1.8);opacity:0}30%{opacity:1}100%{transform:translate(-50%,-50%) scale(1);opacity:1}}
+</style>
+<div id="hud" class="hide">
+  <div id="bar" class="glass">
+    <div class="pill" id="bnPill"><svg viewBox="0 0 32 32"><path d="M6 8c-2 8 3 18 14 19 3 0 6-1 7-3-9 1-16-6-16-15z" fill="#ffd35a" stroke="#c99a12" stroke-width="2" stroke-linejoin="round"/><path d="M8 5l-2 3" stroke="#7a5a2a" stroke-width="3" stroke-linecap="round"/></svg><span id="bn">0</span></div>
+    <div id="track"><div id="trackBg"><div id="progFill"></div></div><img id="progLeo" class="av" src="assets/ui/leo.png" alt=""><img id="progMama" class="av" src="assets/ui/mama.png" alt=""><svg id="progStar" class="hide" viewBox="0 0 32 32" style="position:absolute;top:0;right:-4px;width:34px;height:34px"><circle cx="16" cy="16" r="15" fill="#fff7dc" stroke="#fff" stroke-width="2"/><path d="M16 5l3.2 6.6 7.2.9-5.3 5 1.4 7.1L16 21.2l-6.5 3.4 1.4-7.1-5.3-5 7.2-.9z" fill="#ffc93d" stroke="#d89a0f" stroke-width="1.5"/></svg></div>
+    <div id="right"><div id="hearts"></div><button class="ib" id="pauseBtn" aria-label="Pausa"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1.5" fill="#2e2a44"/><rect x="14" y="5" width="4" height="14" rx="1.5" fill="#2e2a44"/></svg></button></div>
+  </div>
+  <div id="bigPts">0</div>
+  <div id="sub"><span id="subL">Faltan <b>650</b> m para mamá</span><span><span id="pts">0</span> pts <span id="x2tag" class="hide">×2</span> · <span id="lvl">Nivel 1</span></span></div>
+</div>
+<div id="power" class="hide"></div><div id="pwGlow"></div><div id="pwFlash"></div>
+<div class="bub" id="bubM">¿Quieres teta?</div><div class="bub leo" id="bubL">¡No!</div><div id="skip" class="hide">Toca para saltar ›</div>
+<div id="tut" class="hide"><div class="tz"><i class="dot"></i><svg class="arr" viewBox="0 0 40 40"><path d="M20 34V8M9 18l11-11 11 11" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div id="tutTx"></div></div>
+<div id="toast"></div>
+<div id="count" class="hide"></div>
+
+<!-- ============ PANTALLAS ============ -->
+<style>
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px)}
+.dim{background:rgba(46,42,68,.28);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.card{width:min(400px,100%);border-radius:30px;padding:22px 20px 18px;text-align:center}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:58px;padding:8px 0 4px;border-radius:20px;font:800 26px Baloo;color:#fff;background:linear-gradient(180deg,#8be3cb,#4cc3a2);box-shadow:0 6px 0 #2f9b7e,0 12px 20px rgba(63,181,150,.35);text-shadow:0 2px 0 rgba(0,0,0,.12);margin-top:12px;transition:transform .08s,box-shadow .08s}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 #2f9b7e,0 6px 12px rgba(63,181,150,.3)}
+.btn svg{width:22px;height:22px}
+.btn.blue{background:linear-gradient(180deg,#a5d7ff,#5aaef0);box-shadow:0 6px 0 #3a86c7,0 12px 20px rgba(78,166,236,.35)}
+.btn.ghost{background:#fff;color:var(--ink);text-shadow:none;box-shadow:0 5px 0 #e6ddd0,0 10px 18px rgba(46,42,68,.08);font:800 19px Nunito;min-height:50px}
+.btn.ghost:active{box-shadow:0 1px 0 #e6ddd0}
+h2{font:800 34px/1.05 Baloo;margin:8px 0 4px}
+.muted{color:var(--ink2);font-weight:700;font-size:15px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:14px 0 4px}
+.stats div{background:#fff;border-radius:18px;padding:9px 4px 7px;font:700 12px Nunito;color:var(--ink2);box-shadow:0 2px 0 var(--line)}
+.stats b{display:block;font:800 26px/1.1 Baloo;color:var(--ink)}
+.badge{display:inline-flex;align-items:center;gap:6px;background:linear-gradient(180deg,#ffe38a,#ffc93d);color:#6b4b00;font:800 14px Nunito;border-radius:999px;padding:4px 12px;box-shadow:0 3px 0 #e0a816;margin-top:8px}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.tog{display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:18px;padding:10px 14px;margin-top:10px;font:800 17px Nunito;box-shadow:0 2px 0 var(--line)}
+.sw{width:50px;height:30px;border-radius:15px;background:#ddd6cc;position:relative;transition:background .2s;flex:none}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:left .2s}
+.on .sw{background:var(--mint2)}.on .sw::after{left:23px}
+</style>
+
+<!-- carga -->
+<style>
+#loading{background:radial-gradient(120% 80% at 50% 30%,#fffaf3,#f1e6d6);z-index:9}
+#ring{position:relative;width:150px;height:150px;margin:14px auto 0}
+#ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+#ring img{position:absolute;inset:15px;width:120px;height:120px}
+#ltxt{margin-top:14px}
+.logo{font:800 92px/.85 Baloo;letter-spacing:3px;color:#fff;-webkit-text-stroke:5px var(--ink);paint-order:stroke fill;text-shadow:0 8px 0 var(--ink),0 14px 24px rgba(46,42,68,.25);margin:0}
+.logo b{color:var(--sun)}.logo i{font-style:normal;color:var(--mint)}.logo u{text-decoration:none;color:var(--peach)}
+</style>
+<div id="loading" class="screen">
+  <h1 class="logo"><b>L</b><i>E</i><u>O</u></h1>
+  <div id="ring"><svg viewBox="0 0 150 150"><circle cx="75" cy="75" r="68" fill="none" stroke="rgba(46,42,68,.08)" stroke-width="9"/><circle id="lring" cx="75" cy="75" r="68" fill="none" stroke="#3fb596" stroke-width="9" stroke-linecap="round" stroke-dasharray="427" stroke-dashoffset="427"/></svg><img class="av" src="assets/ui/leo.png" alt=""></div>
+  <div id="ltxt" class="muted">Preparando el pasillo…</div>
+</div>
+
+<!-- inicio -->
+<style>
+#title{justify-content:space-between}
+#tTop{text-align:center;margin-top:4vh}
+#tTop .tag{display:inline-block;margin-top:14px;font:800 15px Nunito;background:var(--glass);border-radius:999px;padding:6px 14px;box-shadow:var(--sh)}
+#tCard{padding:16px 16px 14px}
+#tChips{display:flex;gap:8px;justify-content:center}
+.chip{flex:1;background:#fff;border-radius:16px;padding:7px 4px 5px;font:700 11px Nunito;color:var(--ink2);box-shadow:0 2px 0 var(--line)}
+.chip b{display:block;font:800 20px/1.1 Baloo;color:var(--ink)}
+#tIcons{display:flex;gap:10px;justify-content:center;margin-top:12px}
+#tIcons button{width:52px;height:52px;border-radius:17px;background:#fff;box-shadow:0 4px 0 #e6ddd0;display:grid;place-items:center}
+#tIcons button svg{width:24px;height:24px}
+#tIcons button.off{opacity:.45}
+</style>
+<div id="title" class="screen hide">
+  <div id="tTop"><h1 class="logo"><b>L</b><i>E</i><u>O</u></h1><div class="tag">La gran carrera por el pasillo</div></div>
+  <div id="tCard" class="card glass">
+    <div id="tChips"><div class="chip"><b id="cBest">0</b>Récord</div><div class="chip"><b id="cLvl">1</b>Nivel</div><div class="chip"><b id="cBan">0</b>Plátanos</div></div>
+    <button class="btn" id="playBtn"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="#fff"/></svg>¡A correr!</button>
+    <div id="tIcons">
+      <button id="recBtn" aria-label="Récords"><svg viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0z" fill="none" stroke="#2e2a44" stroke-width="2.2" stroke-linejoin="round"/><path d="M7 6H4.5a3 3 0 0 0 3 4M17 6h2.5a3 3 0 0 1-3 4M12 13v4M8.5 20h7" fill="none" stroke="#2e2a44" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      <button id="helpBtn" aria-label="Cómo jugar"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="#2e2a44" stroke-width="2.2"/><path d="M9.3 9.2a2.8 2.8 0 1 1 3.7 2.6c-.6.3-1 .8-1 1.5v.6" fill="none" stroke="#2e2a44" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.3" r="1.3" fill="#2e2a44"/></svg></button>
+      <button data-tog="sfx" aria-label="Sonido"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="#2e2a44"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="#2e2a44" stroke-width="2" stroke-linecap="round"/></svg></button>
+      <button data-tog="music" aria-label="Música"><svg viewBox="0 0 24 24"><path d="M9 18V6l11-2v12" fill="none" stroke="#2e2a44" stroke-width="2.2" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.8" fill="#2e2a44"/><circle cx="17.5" cy="16" r="2.8" fill="#2e2a44"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<div id="recs" class="screen dim hide"><div class="card glass">
+  <h2>Mejores carreras</h2><div class="muted">Modo infinito · nivel 3</div>
+  <div id="recList"></div>
+  <button class="btn" id="recOk">¡Listo!</button>
+</div></div>
+<!-- cómo jugar -->
+<style>
+.how{display:grid;gap:8px;margin-top:12px;text-align:left}
+.how div{display:flex;align-items:center;gap:12px;background:#fff;border-radius:18px;padding:8px 12px;box-shadow:0 2px 0 var(--line);font:700 14px Nunito;color:var(--ink2)}
+.how b{display:block;color:var(--ink);font:800 16px Nunito}
+.how .g{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;background:#eef8ff}
+.how .g svg{width:26px;height:26px}
+.how img{width:44px;height:44px;border-radius:14px;flex:none;background:#fff5e8;object-fit:cover}
+</style>
+<div id="help" class="screen dim hide"><div class="card glass">
+  <h2>Cómo jugar</h2>
+  <div class="muted">Niveles 1 y 2: llega con mamá · Nivel 3: carrera infinita</div>
+  <div class="how">
+    <div><span class="g"><svg viewBox="0 0 32 32"><path d="M4 16h24M10 10l-6 6 6 6M22 10l6 6-6 6" fill="none" stroke="#4ea6ec" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><b>Desliza a los lados</b>Cambia de carril</span></div>
+    <div><span class="g"><svg viewBox="0 0 32 32"><path d="M16 28V5M9 12l7-7 7 7" fill="none" stroke="#4ea6ec" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><b>Desliza hacia arriba</b>Salta juguetes y zapatos</span></div>
+    <div><span class="g"><svg viewBox="0 0 32 32"><path d="M16 4v23M9 20l7 7 7-7" fill="none" stroke="#4ea6ec" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span><b>Desliza hacia abajo</b>Agáchate bajo la mesa</span></div>
+    <div><img src="assets/ui/ardilla.png" alt=""><span><b>Ardilla imán</b>Atrae los plátanos por 10 s</span></div>
+    <div><span class="g" style="background:#e8f7ff"><svg viewBox="0 0 32 32"><path d="M4 20c0-3 2-5 5-5h5l4-6h3c1 4 4 6 7 7v4z" fill="#fff" stroke="#2e2a44" stroke-width="2" stroke-linejoin="round"/><path d="M4 20h24v3H4z" fill="#7fdcff" stroke="#2e2a44" stroke-width="2"/></svg></span><span><b>Tenis de súper salto</b>Salta por encima de todo por 10 s</span></div>
+    <div><span class="g" style="background:#fff3cf;font:800 18px Baloo;color:#b5720a">x2</span><span><b>Racimo de plátanos</b>Puntos dobles por 10 s</span></div>
+    <div><span class="g" style="background:#fff6cc"><svg viewBox="0 0 32 32"><rect x="4" y="9" width="24" height="13" rx="4" fill="#ffd23f" stroke="#2e2a44" stroke-width="2"/><rect x="8" y="12" width="6" height="5" rx="1.5" fill="#bfe6ff"/><rect x="17" y="12" width="6" height="5" rx="1.5" fill="#bfe6ff"/><circle cx="10" cy="23" r="3.2" fill="#2e2a44"/><circle cx="22" cy="23" r="3.2" fill="#2e2a44"/></svg></span><span><b>Autobús de juguete</b>Cruza el pasillo: ¡sáltalo!</span></div>
+    <div><img src="assets/ui/cami.png" alt=""><span><b>Tu prima Cami</b>Tócala cuando salude: ¡vida extra!</span></div>
+  </div>
+  <button class="btn blue" id="helpOk">¡Entendido!</button>
+</div></div>
+
+<!-- pausa -->
+<div id="pause" class="screen dim hide"><div class="card glass">
+  <h2>Pausa</h2>
+  <div class="muted" id="pauseInfo"></div>
+  <button class="btn" id="resumeBtn"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z" fill="#fff"/></svg>Seguir</button>
+  <div class="tog" data-tog="sfx">Sonido<span class="sw"></span></div>
+  <div class="tog" data-tog="music">Música<span class="sw"></span></div>
+  <div class="row"><button class="btn ghost" id="restartBtn">Reiniciar</button><button class="btn ghost" id="homeBtn">Salir</button></div>
+</div></div>
+
+<!-- papá te atrapó -->
+<style>
+.duo{display:flex;justify-content:center;margin-top:-58px}
+.duo img{width:96px;height:96px}
+.duo img+img{margin-left:-18px}
+.mini{position:relative;height:10px;border-radius:5px;background:rgba(46,42,68,.1);margin:14px 6px 4px}
+.mini i{position:absolute;left:0;top:0;bottom:0;border-radius:5px;background:linear-gradient(90deg,var(--mint),var(--mint2))}
+.mini img{position:absolute;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px}
+.mini img.end{right:-14px}
+#stars{display:flex;justify-content:center;gap:4px;margin-top:6px}
+#stars svg{width:44px;height:44px}
+#stars svg:nth-child(2){width:56px;height:56px;margin-top:-10px}
+#confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+</style>
+<div id="over" class="screen dim hide"><div class="card glass" style="margin-top:40px">
+  <div class="duo"><img class="av" src="assets/ui/papa.png" alt=""><img class="av" src="assets/ui/leo.png" alt=""></div>
+  <h2>¡Papá te atrapó!</h2>
+  <div class="muted" id="overS"></div>
+  <div class="mini"><i id="oFill"></i><img class="av" id="oLeo" src="assets/ui/leo.png" alt=""><img class="av end" id="oEnd" src="assets/ui/mama.png" alt=""></div>
+  <div class="stats"><div><b id="oDist">0</b>metros</div><div><b id="oBan">0</b>plátanos</div><div><b id="oScore">0</b>puntos</div></div>
+  <div id="oRec"></div><div id="oTop"></div>
+  <button class="btn" id="againBtn"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M19.5 3.5v5h-5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>Otra vez</button>
+  <button class="btn ghost" id="home2Btn">Inicio</button>
+</div></div>
+
+<!-- llegaste con mamá -->
+<canvas id="confetti" class="hide"></canvas>
+<div id="win" class="screen dim hide"><div class="card glass" style="margin-top:40px">
+  <div class="duo"><img class="av" src="assets/ui/leo.png" alt=""><img class="av" src="assets/ui/mama.png" alt=""></div>
+  <div id="stars"></div>
+  <h2>¡Llegaste con mamá!</h2>
+  <div class="muted" id="winS">Nivel 1 completado</div>
+  <div class="stats"><div><b id="wDist">0</b>metros</div><div><b id="wBan">0</b>plátanos</div><div><b id="wScore">0</b>puntos</div></div>
+  <div id="wRec"></div>
+  <button class="btn" id="nextBtn"><span>Siguiente nivel</span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+  <button class="btn ghost" id="home3Btn">Inicio</button>
+</div></div>
+
+<script type="importmap">{"imports":{"three":"./lib/three.module.js","three/addons/":"./lib/jsm/"}}</script>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

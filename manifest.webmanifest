@@ -1,0 +1,30 @@
+{
+ "name": "LEO",
+ "short_name": "LEO",
+ "description": "Leo corre por el pasillo para llegar con mamá",
+ "start_url": "./index.html",
+ "scope": "./",
+ "display": "fullscreen",
+ "orientation": "portrait",
+ "background_color": "#f6f1ea",
+ "theme_color": "#f6f1ea",
+ "lang": "es",
+ "icons": [
+  {
+   "src": "assets/ui/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/ui/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/ui/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}
