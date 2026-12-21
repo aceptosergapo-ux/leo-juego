@@ -46,6 +46,14 @@ button{font:800 18px Nunito,system-ui,sans-serif;color:var(--ink);border:0;curso
 #progLeo{position:absolute;top:2px;left:0;width:30px;height:30px;margin-left:-3px;transition:left .2s linear}
 #progMama{position:absolute;top:0;right:-4px;width:34px;height:34px}
 #right{display:flex;gap:6px;align-items:center;pointer-events:auto}
+@media (max-width:400px){
+ #bar{gap:6px;padding:5px 5px 5px 6px}
+ .pill{font-size:18px;gap:3px;padding:3px 7px 1px 4px}.pill svg{width:19px;height:19px}
+ #hearts svg{width:16px;height:16px}#hearts svg.ex{width:15px;height:15px;margin-left:0}
+ #right{gap:4px}#pauseBtn{width:36px;height:36px}
+ #track{margin:0 4px 0 2px}#progLeo{width:26px;height:26px;top:4px}#progMama,#progStar{width:28px !important;height:28px !important;top:3px !important}
+ #trackBg{left:10px;right:12px}
+}
 #hearts{display:flex;gap:1px}
 #hearts svg{width:22px;height:22px;transition:transform .2s}
 #hearts svg.ex{width:20px;height:20px;margin-left:1px}#hearts svg.ex.off{opacity:.7;transform:scale(.85)}
@@ -63,10 +71,10 @@ button{font:800 18px Nunito,system-ui,sans-serif;color:var(--ink);border:0;curso
 #hearts svg.off{transform:scale(.8);opacity:.5}
 .ib{width:40px;height:40px;border-radius:13px;background:#fff;box-shadow:0 2px 0 rgba(46,42,68,.08);display:grid;place-items:center}
 .ib svg{width:20px;height:20px}
-#sub{display:flex;justify-content:space-between;align-items:center;margin:8px 4px 0;font:800 15px Nunito;color:var(--ink2);text-shadow:0 1px 0 rgba(255,255,255,.8)}
+#sub{display:flex;justify-content:space-between;align-items:center;gap:8px;white-space:nowrap;margin:8px 4px 0;font:800 clamp(13px,3.9vw,15px) Nunito;color:var(--ink2);text-shadow:0 1px 0 rgba(255,255,255,.8)}
 #sub b{color:var(--ink);font:800 18px Baloo}
 #lvl{background:var(--ink);color:#fff;border-radius:10px;padding:2px 9px 1px;font:800 13px Nunito}
-#power{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 92px);display:grid;gap:6px;pointer-events:none}
+#power{position:fixed;right:10px;top:calc(env(safe-area-inset-top) + 104px);display:grid;gap:6px;pointer-events:none}
 .pw{display:flex;align-items:center;gap:8px;border-radius:16px;padding:5px 10px 5px 5px;font:800 13px Nunito}
 .pw img,.pw .ic{width:30px;height:30px;border-radius:10px;background:#fff;object-fit:cover}
 .pw .ic{display:grid;place-items:center}

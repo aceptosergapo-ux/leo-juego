@@ -20,7 +20,7 @@ const LOW = ['cubos', 'oso', 'botas', 'tenis', 'control', 'triciclo'], TALL = ['
 // ---------- render ----------
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-const PR_MAX = Math.min(window.devicePixelRatio || 1, 1.5); let PR = PR_MAX;
+const SHOT = /[?&]shot\b/.test(location.search); const PR_MAX = SHOT ? (window.devicePixelRatio || 1) : Math.min(window.devicePixelRatio || 1, 1.5); let PR = PR_MAX;
 renderer.setPixelRatio(PR);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -303,9 +303,9 @@ function liveScore() { return Math.floor(ptsAcc) * level; }
 function updateHUD(force) {
   if (bananaCount !== shownBn) { $('bn').textContent = bananaCount; if (shownBn >= 0) { const pl = $('bnPill'); pl.classList.add('bump'); setTimeout(() => pl.classList.remove('bump'), 140); } shownBn = bananaCount; }
   const left = Math.max(0, Math.ceil(levelLen - dist));
-  $('subL').innerHTML = INF ? `<b>${Math.floor(dist)}</b> m recorridos` : left > 0 && S.mode === 'play' ? `Faltan <b>${left}</b> m para mamá` : S.mode === 'play' ? 'Faltan <b>0</b> m para mamá' : '¡Llegaste con mamá!';
+  const nar = innerWidth < 400; $('subL').innerHTML = INF ? `<b>${Math.floor(dist)}</b> m${nar ? '' : ' recorridos'}` : left > 0 && S.mode === 'play' ? `Faltan <b>${left}</b> m${nar ? '' : ' para mamá'}` : S.mode === 'play' ? 'Faltan <b>0</b> m para mamá' : '¡Llegaste con mamá!';
   $('pts').textContent = fmt(liveScore()); $('x2tag').classList.toggle('hide', !(dblT > 0));
-  $('lvl').textContent = INF ? 'Nivel 3 · Infinito' : 'Nivel ' + level + ' de 3';
+  $('lvl').textContent = INF ? (nar ? 'Nivel ∞' : 'Nivel 3 · Infinito') : 'Nivel ' + level + (nar ? '' : ' de 3');
   $('bar').classList.toggle('inf', INF); if (INF) $('bigPts').textContent = fmt(liveScore());
   const p = INF ? Math.min(1, dist / Math.max(250, store.get('bestDist', 0))) : Math.min(1, dist / levelLen);
   $('progFill').style.width = (p * 100) + '%'; $('progLeo').style.left = `calc(${p * 100}% * 0.86)`;
@@ -532,7 +532,7 @@ function loop() {
   const raw = clock.getDelta(), dt = Math.min(raw, 1 / 30); S.t += dt;
   // resolución adaptativa: baja si el teléfono se traba, sube si va sobrado
   perf.ema += (Math.min(raw, 0.1) - perf.ema) * 0.05; perf.t += raw;
-  if (perf.t > 1.5 && !document.hidden) {
+  if (perf.t > 1.5 && !document.hidden && !SHOT) {
     perf.t = 0;
     if (perf.ema > 1 / 42 && PR > 0.75) { PR = Math.max(0.75, PR - 0.25); renderer.setPixelRatio(PR); resize(); }
     else if (perf.ema < 1 / 57 && PR < PR_MAX && (perf.up = (perf.up || 0) + 1) > 3) { perf.up = 0; PR = Math.min(PR_MAX, PR + 0.25); renderer.setPixelRatio(PR); resize(); }
