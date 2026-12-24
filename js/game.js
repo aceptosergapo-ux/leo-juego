@@ -124,6 +124,10 @@ snd.sfx = store.get('sfx', true); snd.music = store.get('music', true);
 let best = store.get('best', 0), level = store.get('lvl', 1);
 let leo, papa, ardilla, goal, mama, cami, leoShadow, papaShadow;
 const protos = {};
+// objetos reciclados: se guardan al salir de pantalla y se reusan, sin crear ni tirar memoria al correr
+const reuse = {};
+function takeObj(key, mk) { const a = reuse[key]; const o = a && a.length ? a.pop() : mk(); o.visible = true; return o; }
+function giveObj(key, o) { scene.remove(o); (reuse[key] || (reuse[key] = [])).push(o); }
 function inst(kind) { if (hasGLB(kind) && GLB_ANIM(kind)) return make(kind); if (!protos[kind]) protos[kind] = make(kind); return protos[kind].clone(true); }
 const GLB_ANIM = kind => { if (!protos['_a' + kind]) protos['_a' + kind] = { v: !!make(kind).userData.mixer }; return protos['_a' + kind].v; };
 
@@ -137,7 +141,7 @@ const levelSpeed = () => INF ? Math.min(15, 7.4 + dist / 85) : Math.min(level ==
 let nextRowZ, goalZ, levelLen, speed, dist, bananaCount, score, hearts, papaGap, papaTarget, papaHot, magnetT, jumpT, endT, camMode;
 
 function resetRun() {
-  for (const o of [...obstacles, ...bananas, ...powers, ...flying]) scene.remove(o.obj);
+  for (const o of obstacles) giveObj('o:' + o.kind, o.obj); for (const b of bananas) giveObj('b', b.obj); for (const p of powers) giveObj('p:' + p.kind, p.obj); for (const f of flying) scene.remove(f.obj);
   obstacles = []; bananas = []; powers = []; flying = [];
   world.reset(); world.goalZ = undefined;
   if (goal) scene.remove(goal);
@@ -194,31 +198,43 @@ function tutAct(dir) {
 }
 
 // ---------- generación ----------
-function addObstacle(kind, lane, z) {
+function makeObstacle(kind) {
   const k = KINDS[kind]; const o = inst(kind);
   if (kind === 'plantas' && !hasGLB('plantas')) o.scale.setScalar(0.78);
-  if (kind === 'botas' && hasGLB('botas')) { const o2 = inst('botas'); o2.rotation.set(0, 0.7, Math.PI / 2); o2.position.set(0.12, 0.11, 0.32); o.add(o2); o.position.z -= 0.15; }
-  if (kind === 'tenis' && hasGLB('tenis')) { const o2 = inst('tenis'); o2.position.set(0.08, 0, 0.3); o2.rotation.y = 0.55; o.add(o2); o.position.z -= 0.15; }
+  if (kind === 'botas' && hasGLB('botas')) { const o2 = inst('botas'); o2.rotation.set(0, 0.7, Math.PI / 2); o2.position.set(0.12, 0.11, 0.32); o.add(o2); }
+  if (kind === 'tenis' && hasGLB('tenis')) { const o2 = inst('tenis'); o2.position.set(0.08, 0, 0.3); o2.rotation.y = 0.55; o.add(o2); }
+  o.add(blob(k.w * 1.5, k.d * 1.8)); return o;
+}
+function addObstacle(kind, lane, z) {
+  const k = KINDS[kind]; const o = takeObj('o:' + kind, () => makeObstacle(kind));
   const x = LANES[lane]; o.position.set(x, 0, z);
   if (kind === 'mesa') o.position.x = x;
   else if (kind === 'carrito') o.rotation.y = 0;
   else o.rotation.y = (Math.random() - 0.5) * 0.5;
-  o.add(blob(k.w * 1.5, k.d * 1.8));
+  o.rotation.x = o.rotation.z = 0;
   scene.add(o); const ob = { obj: o, kind, lane, x, z, ...k }; obstacles.push(ob); return ob;
 }
 // carrito que cruza el pasillo de un lado a otro
 function addCar(z) { const from = Math.random() < 0.5 ? 0 : 2, o = addObstacle('carrito', from, z); o.mv = { dir: from === 0 ? 1 : -1, sp: 1.5 + Math.min(1.2, dist / 900), on: false, wheels: [] }; o.obj.traverse(c => { if (c.userData.wheel) o.mv.wheels.push(c); }); o.obj.rotation.y = o.mv.dir * Math.PI / 2; bananaLine(1, z + 4, 4); return o; }
 const POWER = { ardilla: { ring: '#ffd84d', scale: 1.3 }, superTenis: { ring: '#7fdcff', scale: 1.7 }, racimo: { ring: '#ffb02e', scale: 1.25 } };
+const ringG = new THREE.TorusGeometry(0.45, 0.04, 8, 30), ringMs = {};
+function makePower(kind) {
+  const o = inst(kind); o.add(blob(0.5, 0.5));
+  const ring = new THREE.Mesh(ringG, ringMs[kind] || (ringMs[kind] = new THREE.MeshBasicMaterial({ color: POWER[kind].ring }))); ring.rotation.x = Math.PI / 2; ring.position.y = 0.03; o.add(ring);
+  return o;
+}
 function addPower(kind, lane, z) {
-  const o = inst(kind), x = LANES[lane]; o.position.set(x, 0.15, z); o.rotation.y = 0; o.scale.setScalar(POWER[kind].scale); o.add(blob(0.5, 0.5));
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.04, 8, 30), new THREE.MeshBasicMaterial({ color: POWER[kind].ring })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.03; o.add(ring);
+  const o = takeObj('p:' + kind, () => makePower(kind)), x = LANES[lane]; o.position.set(x, 0.15, z); o.rotation.set(0, 0, 0); o.scale.setScalar(POWER[kind].scale);
   scene.add(o); powers.push({ obj: o, x, z, kind });
 }
 const glowTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'); const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,250,200,.95)'); g.addColorStop(0.3, 'rgba(255,226,110,.6)'); g.addColorStop(0.65, 'rgba(255,205,60,.18)'); g.addColorStop(1, 'rgba(255,200,60,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
 const glowM = new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, opacity: 0.7, fog: false });
+function makeBanana() {
+  const o = inst('platano'); if (hasGLB('platano') && o.children[0]) o.children[0].position.y -= 0.17; const gl = new THREE.Sprite(glowM); gl.scale.set(0.78, 0.78, 1); gl.position.y = 0; gl.renderOrder = 2; gl.userData.glow = true; o.add(gl); o.userData.gl = gl; return o;
+}
 function addBanana(x, y, z) {
-  const o = inst('platano'); if (hasGLB('platano') && o.children[0]) o.children[0].position.y -= 0.17; const gl = new THREE.Sprite(glowM); gl.scale.set(0.78, 0.78, 1); gl.position.y = 0; gl.renderOrder = 2; gl.userData.glow = true; o.add(gl); o.position.set(x, y + 0.45, z); o.rotation.y = Math.random() * 6; scene.add(o);
-  bananas.push({ obj: o, x, y: y + 0.45, z, phase: Math.random() * 6 });
+  const o = takeObj('b', makeBanana); o.position.set(x, y + 0.45, z); o.rotation.set(0, Math.random() * 6, 0); scene.add(o);
+  bananas.push({ obj: o, x, y: y + 0.45, z, phase: Math.random() * 6, gl: o.userData.gl });
 }
 function bananaLine(lane, z, n, gap = 1.5) { for (let i = 0; i < n; i++) addBanana(LANES[lane], 0, z - i * gap); }
 function bananaArc(lane, z) { for (let i = 0; i < 6; i++) { const t = i / 5; addBanana(LANES[lane], Math.sin(t * Math.PI) * 0.75, z + 2.4 - t * 4.8); } }
@@ -526,9 +542,13 @@ function confetti() {
 
 // ---------- bucle ----------
 const clock = new THREE.Clock(); const perf = { ema: 1 / 60, t: 0 };
-const tmpV = new THREE.Vector3(), camLook = new THREE.Vector3(0, 0.7, -5);
-function loop() {
+const tmpV = new THREE.Vector3(), tmpL = new THREE.Vector3(), camLook = new THREE.Vector3(0, 0.7, -5);
+const fps = { last: 0, n: 0, sum: 0, half: false, skip: false };
+function loop(now = 0) {
   requestAnimationFrame(loop);
+  // pantallas de 120 Hz: se dibuja uno de cada dos cuadros (60 por segundo), misma imagen y la mitad de trabajo
+  if (fps.n < 90) { if (fps.last) { const d = now - fps.last; if (d > 4 && d < 40) { fps.sum += d; fps.n++; } } fps.last = now; if (fps.n === 90) fps.half = fps.sum / 90 < 10.2; }
+  if (fps.half && (fps.skip = !fps.skip)) return;
   const raw = clock.getDelta(), dt = Math.min(raw, 1 / 30); S.t += dt;
   // resolución adaptativa: baja si el teléfono se traba, sube si va sobrado
   perf.ema += (Math.min(raw, 0.1) - perf.ema) * 0.05; perf.t += raw;
@@ -562,7 +582,7 @@ function loop() {
     }
   }
   for (const b of bananas) b.obj.rotation.y += dt * 2.5;
-  glowM.opacity = 0.62 + Math.sin(S.t * 5) * 0.18; const gs = 1 + Math.sin(S.t * 5) * 0.06; for (const b of bananas) { const gl = b.obj.children.find(c => c.userData.glow); if (gl) gl.scale.set(0.78 * gs, 0.78 * gs, 1); }
+  glowM.opacity = 0.62 + Math.sin(S.t * 5) * 0.18; const gs = 1 + Math.sin(S.t * 5) * 0.06; for (const b of bananas) if (b.gl) b.gl.scale.set(0.78 * gs, 0.78 * gs, 1);
   for (const p of powers) { if (p.obj.userData.mixer) animChar(p.obj, S.t, 'hello', dt); else p.obj.rotation.y += dt * 1.5; }
   updDust(dt); updGold(dt); updFx(dt); updPowerFx(dt);
   updateCam(dt);
@@ -619,14 +639,14 @@ function step(dt) {
   for (let i = bananas.length - 1; i >= 0; i--) {
     const b = bananas[i];
     if (magnetT > 0 && Math.abs(b.z - P.z) < 9 && b.z < P.z + 1) { b.x += (P.x - b.x) * Math.min(1, dt * 9); b.y += (P.y + 0.5 - b.y) * Math.min(1, dt * 9); b.z += (P.z - b.z) * Math.min(1, dt * 6); b.obj.position.set(b.x, b.y, b.z); if (Math.random() < 0.6) fxEmit(b.x, b.y, b.z, 0xffd86a, 0, 0.2, 0, 0.3, 0); }
-    if (Math.abs(b.z - P.z) < 0.55 && Math.abs(b.x - P.x) < 0.5 && Math.abs(b.y - (P.y + 0.45)) < 0.6) { bananaCount++; ptsAcc += dblT > 0 ? 10 : 5; snd.banana(bananaCount); goldBurst(b.x, b.y, b.z); if (dblT > 0) floatNum(10, b.x, b.y + 0.35, b.z); scene.remove(b.obj); bananas.splice(i, 1); continue; }
-    if (b.z > P.z + 6) { scene.remove(b.obj); bananas.splice(i, 1); }
+    if (Math.abs(b.z - P.z) < 0.55 && Math.abs(b.x - P.x) < 0.5 && Math.abs(b.y - (P.y + 0.45)) < 0.6) { bananaCount++; ptsAcc += dblT > 0 ? 10 : 5; snd.banana(bananaCount); goldBurst(b.x, b.y, b.z); if (dblT > 0) floatNum(10, b.x, b.y + 0.35, b.z); giveObj('b', b.obj); bananas.splice(i, 1); continue; }
+    if (b.z > P.z + 6) { giveObj('b', b.obj); bananas.splice(i, 1); }
   }
   // ardilla imán
   for (let i = powers.length - 1; i >= 0; i--) {
     const p = powers[i]; p.obj.position.y = p.obj.userData.mixer ? 0 : 0.12 + Math.abs(Math.sin(S.t * 4)) * 0.12; if (p.kind === 'superTenis' || p.kind === 'racimo') { p.obj.children.forEach(c => { if (c.geometry && c.geometry.type === 'TorusGeometry') c.position.y = 0.03 - p.obj.position.y; }); }
-    if (Math.abs(p.z - P.z) < 0.7 && Math.abs(p.x - P.x) < 0.6) { if (p.kind === 'superTenis') { jumpT = 10; toast('¡Súper salto!'); snd.powerTenis(); powerFx('#4fc8f2'); } else if (p.kind === 'racimo') { dblT = 10; toast('¡Puntos x2!'); snd.powerX2(); powerFx('#ffb02e'); } else { magnetT = 10; toast('¡Ardilla imán!'); snd.powerArdilla(); powerFx('#ffc24a'); } camFx.fov += 5; camFx.shake = Math.max(camFx.shake, 0.02); scene.remove(p.obj); powers.splice(i, 1); continue; }
-    if (p.z > P.z + 6) { scene.remove(p.obj); powers.splice(i, 1); }
+    if (Math.abs(p.z - P.z) < 0.7 && Math.abs(p.x - P.x) < 0.6) { if (p.kind === 'superTenis') { jumpT = 10; toast('¡Súper salto!'); snd.powerTenis(); powerFx('#4fc8f2'); } else if (p.kind === 'racimo') { dblT = 10; toast('¡Puntos x2!'); snd.powerX2(); powerFx('#ffb02e'); } else { magnetT = 10; toast('¡Ardilla imán!'); snd.powerArdilla(); powerFx('#ffc24a'); } camFx.fov += 5; camFx.shake = Math.max(camFx.shake, 0.02); giveObj('p:' + p.kind, p.obj); powers.splice(i, 1); continue; }
+    if (p.z > P.z + 6) { giveObj('p:' + p.kind, p.obj); powers.splice(i, 1); }
   }
   if (jumpT > 0 && jumpT - dt <= 0) snd.powerEnd();
   if (dblT > 0) { dblT -= dt; if (dblT <= 0) snd.powerEnd(); }
@@ -638,7 +658,7 @@ function step(dt) {
     ardilla.position.lerp(tmpV.set(P.x + side * 0.6, ardilla.userData.mixer ? 0 : Math.abs(Math.sin(S.t * 12)) * 0.12, P.z - 0.4), Math.min(1, dt * 8)); ardilla.rotation.set(0, Math.PI, 0); if (ardilla.userData.mixer) animChar(ardilla, S.t, 'dash', dt);
   } else ardilla.visible = false;
   // limpiar
-  for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].z > P.z + 6) { scene.remove(obstacles[i].obj); obstacles.splice(i, 1); }
+  for (let i = obstacles.length - 1; i >= 0; i--) if (obstacles[i].z > P.z + 6) { giveObj('o:' + obstacles[i].kind, obstacles[i].obj); obstacles.splice(i, 1); }
   for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t += dt; f.vy -= 14 * dt; f.obj.position.x += f.vx * dt; f.obj.position.y = Math.max(0, f.obj.position.y + f.vy * dt); f.obj.rotation.z += f.spin * dt; f.obj.rotation.x += f.spin * 0.5 * dt; if (f.t > 1.5) { scene.remove(f.obj); flying.splice(i, 1); } }
 
   // papá
@@ -722,21 +742,21 @@ function updateCam(dt) {
   const L = leo.position;
   if (camMode === 'peek') { const k = S.peek; camera.position.set(k[0], k[1], k[2]); camera.lookAt(k[3], k[4], k[5]); return; }
   let pos, look;
-  if (camMode === 'title' || S.mode === 'title') { const nar = camera.aspect < 0.8; pos = tmpV.set(L.x + 0.55 + Math.sin(S.t * 0.3) * 0.12, nar ? 0.85 : 0.9, L.z + (nar ? 3.3 : 2.6)); look = new THREE.Vector3(L.x + (nar ? 0.2 : -0.5), nar ? 0.05 : 0.55, L.z); camBase.lerp(pos, Math.min(1, dt * 4)); camLook.lerp(look, Math.min(1, dt * 4)); }
+  if (camMode === 'title' || S.mode === 'title') { const nar = camera.aspect < 0.8; pos = tmpV.set(L.x + 0.55 + Math.sin(S.t * 0.3) * 0.12, nar ? 0.85 : 0.9, L.z + (nar ? 3.3 : 2.6)); look = tmpL.set(L.x + (nar ? 0.2 : -0.5), nar ? 0.05 : 0.55, L.z); camBase.lerp(pos, Math.min(1, dt * 4)); camLook.lerp(look, Math.min(1, dt * 4)); }
   else if (S.mode === 'story') {
     const t = S.storyT, nar = camera.aspect < 0.8, sh = t < 2.8 ? 0 : t < 5.05 ? 1 : 2, d = t - [0, 2.8, 5.05][sh];
-    if (sh === 0) { pos = tmpV.set(nar ? 1.2 : 1.0, 1.05, (nar ? 2.75 : 2.3) - d * 0.08); look = new THREE.Vector3(MX * 0.42, 0.72, MZ * 0.5); }
-    else if (sh === 1) { pos = tmpV.set(-0.45, 0.82, nar ? 1.75 : 1.5); look = new THREE.Vector3(0.05, 0.62, 0); }
-    else { pos = tmpV.set(0.35, 1.3 + d * 0.06, (nar ? -2.6 : -2.2) - d * 0.12); look = new THREE.Vector3(0.15, 0.85, 2.2); }
+    if (sh === 0) { pos = tmpV.set(nar ? 1.2 : 1.0, 1.05, (nar ? 2.75 : 2.3) - d * 0.08); look = tmpL.set(MX * 0.42, 0.72, MZ * 0.5); }
+    else if (sh === 1) { pos = tmpV.set(-0.45, 0.82, nar ? 1.75 : 1.5); look = tmpL.set(0.05, 0.62, 0); }
+    else { pos = tmpV.set(0.35, 1.3 + d * 0.06, (nar ? -2.6 : -2.2) - d * 0.12); look = tmpL.set(0.15, 0.85, 2.2); }
     const cut = d < 0.06 || t < 0.06; camBase.lerp(pos, cut ? 1 : Math.min(1, dt * 1.5)); camLook.lerp(look, cut ? 1 : Math.min(1, dt * 1.5));
   }
-  else if (S.mode === 'winning' || S.mode === 'win') { const a = 0.55 + Math.min(S.winT || 0, 8) * 0.07, mz = goalZ + 0.6; pos = tmpV.set(Math.sin(a) * 1.55, 1.2, mz + Math.cos(a) * 2.6); look = new THREE.Vector3(0, 0.85, mz - 0.1); camBase.lerp(pos, Math.min(1, dt * 1.8)); camLook.lerp(look, Math.min(1, dt * 2.5)); }
-  else if (S.mode === 'dying' || S.mode === 'over') { pos = tmpV.set(L.x + (L.x > 0 ? -2.3 : 2.3), 1.5, L.z + 1.6); look = new THREE.Vector3(L.x, 0.9, L.z + 0.2); camBase.lerp(pos, Math.min(1, dt * 2.5)); camLook.lerp(look, Math.min(1, dt * 3)); }
+  else if (S.mode === 'winning' || S.mode === 'win') { const a = 0.55 + Math.min(S.winT || 0, 8) * 0.07, mz = goalZ + 0.6; pos = tmpV.set(Math.sin(a) * 1.55, 1.2, mz + Math.cos(a) * 2.6); look = tmpL.set(0, 0.85, mz - 0.1); camBase.lerp(pos, Math.min(1, dt * 1.8)); camLook.lerp(look, Math.min(1, dt * 2.5)); }
+  else if (S.mode === 'dying' || S.mode === 'over') { pos = tmpV.set(L.x + (L.x > 0 ? -2.3 : 2.3), 1.5, L.z + 1.6); look = tmpL.set(L.x, 0.9, L.z + 0.2); camBase.lerp(pos, Math.min(1, dt * 2.5)); camLook.lerp(look, Math.min(1, dt * 3)); }
   else {
     const near = papa.visible ? Math.max(0, 1 - (papaGap - 2.1) / 5) : 0;
     const sj = jumpT > 0 && !P.ground;
     pos = tmpV.set(L.x * 0.75, 1.55 + near * 0.85 + P.y * (sj ? 0.62 : 0.25), L.z + 3.1 + near * 1.9 + (sj ? P.y * 0.7 : 0));
-    look = new THREE.Vector3(L.x * 0.85, sj ? 0.55 + P.y * 0.12 : 0.75 + P.y * 0.35, L.z - (sj ? 7.5 : 5));
+    look = tmpL.set(L.x * 0.85, sj ? 0.55 + P.y * 0.12 : 0.75 + P.y * 0.35, L.z - (sj ? 7.5 : 5));
     const k = camMode === 'intro' ? dt * 3.5 : dt * 9;
     camBase.lerp(pos, Math.min(1, k)); camLook.lerp(look, Math.min(1, k));
   }
@@ -766,13 +786,31 @@ function updateCam(dt) {
   if (hasGLB('mama')) { mama = make('mama'); mama.add(blob(0.9, 0.7)); scene.add(mama); }
   if (hasGLB('cami')) { cami = make('cami'); cami.add(blob(0.8, 0.6)); cami.visible = false; scene.add(cami); camiFx(); }
   leoShadow = blob(1, 1); papaShadow = blob(0.8, 0.6); scene.add(leoShadow, papaShadow);
-  // precalienta prototipos
-  for (const k of [...Object.keys(KINDS), 'platano']) inst(k);
+  // precalienta: tramos del pasillo, objetos de reserva y gráficos compilados antes de jugar
+  $('ltxt').textContent = 'Preparando el pasillo…';
+  await new Promise(r => setTimeout(r, 30));
+  world.prepare();
+  const warm = new THREE.Group(); scene.add(warm); const stash = [];
+  const put = (key, o, i) => { o.position.set((i % 6) * 0.6 - 1.5, 0.2, -2 - Math.floor(i / 6) * 0.6); warm.add(o); stash.push([key, o]); };
+  let wi = 0;
+  for (const k of Object.keys(KINDS)) for (let j = 0; j < (k === 'mesa' ? 3 : 2); j++) put('o:' + k, makeObstacle(k), wi++);
+  for (let j = 0; j < 24; j++) put('b', makeBanana(), wi++);
+  for (const k of Object.keys(POWER)) put('p:' + k, makePower(k), wi++);
+  for (const g of [...world.pool, ...world.plain]) g.visible = true;
+  const hid = [aura, shock, x2Spr, landMark, ...floats.map(f => f.sp)].filter(o => o && !o.visible); hid.forEach(o => o.visible = true);
+  if (cami) cami.visible = true;
+  camera.position.set(0, 1.2, 1.5); camera.lookAt(0, 0.4, -3); camera.updateMatrixWorld();
+  try { renderer.compile(scene, camera); } catch (e) {}
+  renderer.render(scene, camera);
+  hid.forEach(o => o.visible = false); if (cami) cami.visible = false;
+  for (const g of [...world.pool, ...world.plain]) g.visible = !g.userData.free;
+  for (const [key, o] of stash) { warm.remove(o); giveObj(key, o); }
+  scene.remove(warm);
   toTitle();
   camBase.set(0.9, 1, 2.6);
   $('loading').classList.add('hide');
   loop();
   window.__ready = true;
-  window.__leo = { S, get dbg() { return { jumpT, magnetT, dblT, x2: x2Spr.visible, powers: powers.map(p => [p.kind, +(p.z - P.z).toFixed(1), +(p.x - P.x).toFixed(1)]), pw: $('power').className, html: $('power').innerHTML.slice(0, 80) }; }, get hearts() { return hearts; }, get py() { return P.y; }, get obs() { return obstacles.map(o => +(P.z - o.z).toFixed(2)); }, cami(m) { C.next = dist; C.force = m; if (m === 'throw') { papaHot = 4; papaGap = 2.5; camiThrowSoon(); } }, get C() { return { mode: C.mode, z: C.z - P.z }; }, story() { return { t: S.storyT, mode: S.mode }; }, car() { addCar(P.z - 15); }, walker() { S.walkT = 0; }, get cars() { return { cars: obstacles.filter(o => o.mv).map(o => [+o.x.toFixed(2), +(o.z - P.z).toFixed(1), o.mv.on]), walk: walkers.map(w => [w.on, w.on && +w.x.toFixed(2), w.on && +(w.z - P.z).toFixed(1)]), pz: P.z }; }, get tut() { return { cur: S.tutCur && S.tutCur.need, left: S.tutQ.length, sc: S.tScale }; }, get winT() { return S.winT; }, setHearts(n) { hearts = n; updateHUD(true); }, setLevel(n) { level = n; store.set('lvl', n); }, nearGoal(d = 22) { P.z = goalZ + d; dist = levelLen - d; leo.position.z = P.z; world.update(P.z); }, spawn(kind, lane, dz) { addObstacle(kind, lane, P.z - dz); }, peek(x, y, z, lx, ly, lz) { camMode = 'peek'; S.peek = [x, y, z, lx, ly, lz]; }, bump() { hurt({ x: P.x, z: P.z, obj: new THREE.Group() }); P.invul = 30; }, power(kind = 'ardilla', lane = P.lane) { addPower(kind, lane, P.z - 9); }, powerOld() { const o = inst('ardilla'); o.position.set(P.x, 0, P.z - 9); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.04, 8, 30), new THREE.MeshBasicMaterial({ color: '#ffd84d' })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.03; o.add(ring); scene.add(o); powers.push({ obj: o, x: P.x, z: P.z - 9 }); }, hurt() { hearts = 1; P.invul = 0; hurt({ x: P.x, z: P.z, obj: new THREE.Group() }); } };
+  window.__leo = { S, get info() { return { geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, calls: renderer.info.render.calls, kids: scene.children.length, dist: Math.round(dist), speed: +speed.toFixed(1) }; }, setDist(v) { dist = v; }, get dbg() { return { jumpT, magnetT, dblT, x2: x2Spr.visible, powers: powers.map(p => [p.kind, +(p.z - P.z).toFixed(1), +(p.x - P.x).toFixed(1)]), pw: $('power').className, html: $('power').innerHTML.slice(0, 80) }; }, get hearts() { return hearts; }, get py() { return P.y; }, get obs() { return obstacles.map(o => +(P.z - o.z).toFixed(2)); }, cami(m) { C.next = dist; C.force = m; if (m === 'throw') { papaHot = 4; papaGap = 2.5; camiThrowSoon(); } }, get C() { return { mode: C.mode, z: C.z - P.z }; }, story() { return { t: S.storyT, mode: S.mode }; }, car() { addCar(P.z - 15); }, walker() { S.walkT = 0; }, get cars() { return { cars: obstacles.filter(o => o.mv).map(o => [+o.x.toFixed(2), +(o.z - P.z).toFixed(1), o.mv.on]), walk: walkers.map(w => [w.on, w.on && +w.x.toFixed(2), w.on && +(w.z - P.z).toFixed(1)]), pz: P.z }; }, get tut() { return { cur: S.tutCur && S.tutCur.need, left: S.tutQ.length, sc: S.tScale }; }, get winT() { return S.winT; }, setHearts(n) { hearts = n; updateHUD(true); }, setLevel(n) { level = n; store.set('lvl', n); }, nearGoal(d = 22) { P.z = goalZ + d; dist = levelLen - d; leo.position.z = P.z; world.update(P.z); }, spawn(kind, lane, dz) { addObstacle(kind, lane, P.z - dz); }, peek(x, y, z, lx, ly, lz) { camMode = 'peek'; S.peek = [x, y, z, lx, ly, lz]; }, bump() { hurt({ x: P.x, z: P.z, obj: new THREE.Group() }); P.invul = 30; }, power(kind = 'ardilla', lane = P.lane) { addPower(kind, lane, P.z - 9); }, powerOld() { const o = inst('ardilla'); o.position.set(P.x, 0, P.z - 9); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.04, 8, 30), new THREE.MeshBasicMaterial({ color: '#ffd84d' })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.03; o.add(ring); scene.add(o); powers.push({ obj: o, x: P.x, z: P.z - 9 }); }, hurt() { hearts = 1; P.invul = 0; hurt({ x: P.x, z: P.z, obj: new THREE.Group() }); } };
 })();
 }

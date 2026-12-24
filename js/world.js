@@ -86,7 +86,25 @@ export class World {
       niche: new THREE.PlaneGeometry(1.0, 2.34), nicheJamb: slab(0.08, 2.44, 0.03, 0.012), nicheHead: slab(1.16, 0.08, 0.03, 0.012), nicheSide: new THREE.PlaneGeometry(0.3, 2.34),
     };
   }
-  reset() { for (const s of this.segs) { this.scene.remove(s); s.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); } this.segs = []; this.next = 24; rs = 11; }
+  // Los tramos se arman una sola vez al cargar y luego se reciclan: correr ya no construye nada nuevo
+  prepare() {
+    if (this.pool) return;
+    this.pool = []; this.plain = [];
+    for (let i = 0; i < 12; i++) this.pool.push(this.build(0, false));
+    for (let i = 0; i < 3; i++) this.plain.push(this.build(0, true));
+    for (const g of [...this.pool, ...this.plain]) { g.visible = false; g.userData.free = true; this.scene.add(g); }
+  }
+  reset() { this.prepare(); for (const g of this.segs) { g.visible = false; g.userData.free = true; } this.segs = []; this.next = 24; }
+  take(z0) {
+    // cerca de la meta van tramos sin puertas ni cuadros (la meta trae los suyos)
+    const plain = this.goalZ !== undefined && z0 - 10.4 < this.goalZ + 7;
+    const list = (plain ? this.plain : this.pool).filter(g => g.userData.free);
+    let g = list.length ? list[Math.floor(Math.random() * list.length)] : null;
+    if (!g) { g = this.build(0, plain); (plain ? this.plain : this.pool).push(g); }
+    if (!g.parent) this.scene.add(g);
+    g.userData.free = false; g.visible = true; g.position.z = z0; g.updateMatrixWorld(true);
+    return g;
+  }
   // une todas las piezas fijas del tramo en una malla por material: muchísimos menos dibujos por cuadro
   merge(g) {
     const byMat = new Map();
@@ -144,7 +162,7 @@ export class World {
     this.frame(g, side, 1.86, z + sz * 0.62, 0.4, 0.52, pick()); this.frame(g, side, 1.2, z + sz * 0.64, 0.44, 0.44, pick());
     if (rnd() < 0.6) this.frame(g, side, 1.45, z - sz * 1.06, 0.3, 0.4, pick());
   }
-  build(z0) {
+  build(z0, plain) {
     const g = new THREE.Group(); g.position.z = z0; const G = this.geo, add = (geo, m, x, y, z, ry = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o; };
     const zc = -SEG / 2;
     const f = add(G.floor, this.floorM, 0, 0, zc); f.rotation.x = -Math.PI / 2; f.receiveShadow = true;
@@ -168,7 +186,7 @@ export class World {
     }
     // tres elementos por lado, como en la foto: puertas, librero, cuadros
     const slots = [-2.1, -6.1, -10.1];
-    for (const side of [-1, 1]) {
+    for (const side of (plain ? [] : [-1, 1])) {
       let last = '';
       for (const z of slots) {
         const r = rnd(); let k;
@@ -176,7 +194,6 @@ export class World {
         else k = r < 0.42 ? 'door' : r < 0.84 ? 'gallery' : r < 0.94 ? 'pair' : 'shelf';
         if (k === last) k = k === 'door' ? 'gallery' : 'door';
         last = k; const zz = z + (rnd() - 0.5) * 0.4;
-        if (this.goalZ !== undefined && z0 + zz < this.goalZ + 7) continue;
         if (k === 'door') this.door(g, side, zz);
         else if (k === 'shelf') this.shelf(g, side, zz);
         else if (k === 'gallery') this.gallery(g, side, zz);
@@ -184,12 +201,11 @@ export class World {
       }
     }
     this.merge(g);
-    this.scene.add(g); this.segs.push(g);
     return g;
   }
   update(playerZ) {
-    while (this.next > playerZ - 74) { this.build(this.next); this.next -= SEG; }
-    while (this.segs.length && this.segs[0].position.z - SEG > playerZ + 14) { const old = this.segs.shift(); this.scene.remove(old); old.traverse(o => { if (o.isMesh) o.geometry.dispose(); }); }
+    while (this.next > playerZ - 74 && (this.goalZ === undefined || this.next > this.goalZ - SEG)) { this.segs.push(this.take(this.next)); this.next -= SEG; }
+    while (this.segs.length && this.segs[0].position.z - SEG > playerZ + 14) { const old = this.segs.shift(); old.visible = false; old.userData.free = true; }
   }
 }
 
